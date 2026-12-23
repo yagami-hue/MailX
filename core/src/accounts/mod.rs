@@ -2,6 +2,7 @@ mod action_items;
 mod archives;
 mod assistant_chats;
 mod attachments;
+pub(crate) mod follow;
 pub(crate) use attachments::inline_image_supported;
 mod alias_smtp;
 pub mod backend;

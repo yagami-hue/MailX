@@ -52,6 +52,7 @@ pub struct McpConfig {
 pub(crate) enum Backend {
     Mail(Arc<Tools>),
     Preview(Preview),
+    Delegate(crate::delegate::Delegate),
 }
 
 pub struct McpServer;
@@ -78,6 +79,23 @@ impl McpServer {
         Fut: Future<Output = Result<String, mailx_core::AppError>> + Send + 'static,
     {
         Self::bind(data_dir, Backend::Preview(Preview::new(run)), false).await
+    }
+
+    pub async fn start_delegate(
+        directory: PathBuf,
+        agent: mailx_core::assistant::DelegatedAgent,
+        fingerprint: String,
+    ) -> Result<McpHandle, McpStartError> {
+        Self::bind(
+            directory.clone(),
+            Backend::Delegate(crate::delegate::Delegate::new(
+                agent,
+                fingerprint,
+                directory,
+            )),
+            false,
+        )
+        .await
     }
 
     async fn bind(

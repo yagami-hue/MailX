@@ -4898,3 +4898,97 @@ async fn preview_aborts_oversize_output_before_eof() {
         crate::ErrorCode::AiInvalidResponse
     );
 }
+
+#[tokio::test]
+async fn delegated_agent_native_tools_and_approved_outbox() {
+    let fx = Fx::new().await;
+    fx.db
+        .execute(
+            "UPDATE messages SET subject='Ref-A',from_address='buyer@example.test' WHERE id=?1",
+            [&fx.emails[0]],
+        )
+        .unwrap();
+    let agent = fx.assistant.delegated_agent().await.unwrap();
+    fx.model(vec![
+        calls(&[(
+            "c1",
+            "mail_search",
+            json!({"fromAddress":"buyer@example.test"}),
+        )]),
+        calls(&[("c2", "mail_read", json!({"emailId":"M1"}))]),
+        say(r#"{"summary":"found","draft":"Thanks.\n\nWe have your inquiry.","replyTo":"M1"}"#),
+    ]);
+    let (r, p) = agent
+        .delegate("Read the latest inquiry from buyer@example.test and draft a reply".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(r["actions"], json!(["mail_search", "mail_read"]));
+    assert_eq!(r["proposal"]["to"], "buyer@example.test");
+    assert_eq!(r["turns"], 3);
+    assert_eq!(fx.request(0)["tools"].as_array().unwrap().len(), 2);
+    assert!(!fx.request(0).to_string().contains("outbox_send"));
+    assert!(fx.request(2).to_string().contains("hello world"));
+    assert!(!fx.request(2).to_string().contains("second mail"));
+    assert_eq!(outbox_count(&fx), 0);
+    let queued = agent.approved(p.unwrap()).await.unwrap();
+    assert_eq!(queued["approved"], r["proposal"]["id"]);
+    let id = queued["outboxId"].as_str().unwrap();
+    let key = queued["approved"].as_str().unwrap();
+    use crate::assistant::MailWatch;
+    assert!(
+        agent
+            .follow_dispatch(MailWatch::new("wrong".into(), id.into()))
+            .await
+            .is_err()
+    );
+    let w = agent
+        .follow_dispatch(MailWatch::new(key.into(), id.into()))
+        .await
+        .unwrap();
+    assert_eq!(w.events[0]["kind"], "queued");
+    let now = "2026-12-19T15:00:00.000Z";
+    fx.db.execute("UPDATE outbox SET state='accepted',accepted_at=?1,first_queued_at=?1,server_reply=?2 WHERE id=?3",
+        [now,r#"{"code":250,"text":"test"}"#,id]).unwrap();
+    let mid = fx.core.outbox_read(id).unwrap().message_id;
+    let mid = mid.trim_matches(['<', '>']);
+    fx.db.execute("UPDATE messages SET from_address='buyer@example.test',subject='Re: Ref-A',in_reply_to=?1,received_at='2026-12-19T16:00:00.000Z' WHERE id=?2",[mid,&fx.emails[1]]).unwrap();
+    fx.db.execute("UPDATE messages SET from_address='buyer@other.test',subject='Re: Ref-A',in_reply_to=?1,received_at='2026-12-19T16:01:00.000Z' WHERE id=?2",[mid,&fx.emails[2]]).unwrap();
+    let prior_count = fx.requests();
+    fx.model(vec![say(
+        r#"{"kind":"decision","summary":"Please approve date"}"#,
+    )]);
+    let w = agent.follow_dispatch(w).await.unwrap();
+    assert_eq!(w.events[1]["kind"], "accepted");
+    assert_eq!(w.events[1]["smtp"], 250);
+    assert_eq!(w.events[2]["kind"], "decision");
+    assert_eq!(w.events[2]["source"], "thread");
+    assert!(fx.request(prior_count).to_string().contains("second mail"));
+    assert!(!fx.request(prior_count).to_string().contains("third mail"));
+    let restored = serde_json::from_str(&serde_json::to_string(&w).unwrap()).unwrap();
+    let w = agent.follow_dispatch(restored).await.unwrap();
+    assert_eq!(w.events.len(), 3);
+    assert_eq!(fx.requests(), prior_count + 1);
+    assert_eq!(outbox_count(&fx), 1);
+}
+
+#[tokio::test]
+async fn delegated_agent_untrusted_actions_and_revocation() {
+    let fx = Fx::new().await;
+    let agent = fx.assistant.delegated_agent().await.unwrap();
+    for (name, args) in [
+        ("outbox_send", json!({})),
+        ("draft_create", json!({})),
+        ("mail_read", json!({"emailId":fx.emails[0]})),
+        ("mail_search", json!({"folderRole":"trash"})),
+        ("mail_search", json!({"fromAddress":"other@example.test"})),
+    ] {
+        fx.model(vec![calls(&[("c1", name, args)])]);
+        assert!(matches!(
+            agent.delegate("Check buyer@example.test".into()).await,
+            Err("denied")
+        ));
+    }
+    assert_eq!(outbox_count(&fx), 0);
+    agent.revoke();
+    assert!(agent.delegate("read".into()).await.is_err());
+}

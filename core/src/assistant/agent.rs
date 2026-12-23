@@ -3,6 +3,7 @@
 //! `docs/ai-runtime/README.md` section 8. Provider text, prompts and mail
 //! content are never logged and never leave in events: events carry model
 //! output, structured tool summaries and fixed error codes only.
+pub(super) mod delegate;
 use std::{
     collections::HashSet,
     sync::Arc,

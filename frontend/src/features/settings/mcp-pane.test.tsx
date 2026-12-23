@@ -49,6 +49,21 @@ describe('settings dialog navigation', () => {
 })
 
 describe('MCP settings page', () => {
+  it('pairs the prototype separately and can revoke it without enabling either other endpoint', async () => {
+    const grant = vi.fn(async (enabled?: boolean): Promise<McpStatus> => enabled ? { state: 'running', clients: [] } : { state: 'off' })
+    const client = Object.assign(testClient(), { secretaryAccess: grant })
+    renderMcp(client)
+    const connect = await screen.findByRole('button', { name: '连接本机客户端' })
+    await waitFor(() => expect(connect).toBeEnabled())
+    await userEvent.click(connect)
+    expect(grant).not.toHaveBeenCalledWith(true)
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '允许持续委派' }))
+    await userEvent.click(await screen.findByRole('button', { name: '断开并撤销' }))
+    expect(grant).toHaveBeenCalledWith(true)
+    await waitFor(() => expect(grant).toHaveBeenCalledWith(false))
+    expect(client.setMcpEnabled).not.toHaveBeenCalled()
+  })
+
   it('leaves preview off on cancel and does not enable mailbox MCP on errors', async () => {
     const status = vi.fn(async (enabled?: boolean): Promise<McpStatus> => {
       if (enabled) throw new Error('preview start failed')

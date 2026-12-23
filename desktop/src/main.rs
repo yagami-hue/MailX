@@ -719,6 +719,7 @@ fn main() {
             updater::updater_download,
             updater::updater_cancel,
             updater::updater_restart,
+            mcp::mcp_delegate_status,
             mcp::mcp_preview_status,
             mcp::mcp_preview_config,
             mcp::mcp_get_status,

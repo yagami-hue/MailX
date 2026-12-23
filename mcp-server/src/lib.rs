@@ -10,9 +10,11 @@
 //! on/off setting and calls [`McpServer::start`] and [`McpHandle::stop`].
 
 mod audit;
+mod delegate;
 mod discovery;
 #[cfg(unix)]
 mod endpoint;
+mod follow;
 mod handler;
 mod handshake;
 mod ipc;

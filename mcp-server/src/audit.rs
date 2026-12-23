@@ -53,21 +53,45 @@ pub(crate) struct PreviewAudit {
 }
 
 impl StderrAudit {
-    pub(crate) fn preview(
+    pub(crate) fn delegation(
         &self,
+        connection: &str,
+        client: Option<&str>,
+        request: &str,
+        tool: &str,
+    ) -> PreviewAudit {
+        let tool = match tool {
+            "mailx_delegate_task" | "mailx_dispatch_approved" | "mailx_follow_reports" => tool,
+            _ => "unknown",
+        };
+        self.scoped(tool, connection, client, request)
+    }
+
+    fn scoped(
+        &self,
+        tool: &str,
         connection: &str,
         client: Option<&str>,
         request: &str,
     ) -> PreviewAudit {
         PreviewAudit {
             prefix: format!(
-                "[mailx-mcp] tool=assistant_preview principal=localMcp:{} client={:?} request={:?} resources=0",
+                "[mailx-mcp] tool={tool} principal=localMcp:{} client={:?} request={:?} resources=0",
                 sanitize_label(connection, 64),
                 sanitize_label(client.unwrap_or("-"), 64),
                 sanitize_label(request, 96)
             ),
             outcome: "cancelled".into(),
         }
+    }
+
+    pub(crate) fn preview(
+        &self,
+        connection: &str,
+        client: Option<&str>,
+        request: &str,
+    ) -> PreviewAudit {
+        self.scoped("assistant_preview", connection, client, request)
     }
 }
 

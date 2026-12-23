@@ -278,6 +278,16 @@ pub(crate) fn setup(app: &tauri::AppHandle, state: &DesktopState) {
     let manager = McpManager::new();
     app.manage(manager.clone());
     app.manage(PreviewServer::default());
+    app.manage(DelegateServer::default());
+    let startup = app.clone();
+    state.add_ready_hook(move || {
+        let app = startup.clone();
+        tauri::async_runtime::spawn(async move {
+            let state = app.state::<DesktopState>();
+            let server = app.state::<DelegateServer>();
+            let _ = server.update(&app, &state, None, true).await;
+        });
+    });
     let hook_app = app.clone();
     state.add_ready_hook(move || {
         let manager = hook_app.state::<McpManager>().inner().clone();
@@ -287,6 +297,14 @@ pub(crate) fn setup(app: &tauri::AppHandle, state: &DesktopState) {
 }
 
 pub(crate) fn shutdown(app: &tauri::AppHandle) {
+    if let Some(server) = app.try_state::<DelegateServer>() {
+        tauri::async_runtime::block_on(async {
+            if let Some((agent, handle)) = server.0.lock().await.take() {
+                agent.revoke();
+                handle.stop().await;
+            }
+        });
+    }
     if let Some(preview) = app.try_state::<PreviewServer>() {
         tauri::async_runtime::block_on(preview.stop());
     }
@@ -511,6 +529,26 @@ async fn set_allow_trash(
     crate::commands::emit_settings_changed(app, &snapshot);
     manager.set_allow_trash_live(allow_trash).await;
     Ok(manager.status())
+}
+
+#[path = "delegate_access.rs"]
+mod delegate_access;
+use delegate_access::DelegateServer;
+
+#[tauri::command]
+pub(crate) async fn mcp_delegate_status(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    server: State<'_, DelegateServer>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ApiResult<McpStatus>, ()> {
+    let args = authorize(&window, "mcp_delegate_status")
+        .and_then(|_| parse::<PreviewArgs>(request.body()));
+    Ok(respond(match args {
+        Ok(args) => server.update(&app, &state, args.enabled, false).await,
+        Err(e) => Err(e),
+    }))
 }
 
 #[cfg(test)]

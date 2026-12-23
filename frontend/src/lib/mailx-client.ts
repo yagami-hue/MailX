@@ -1089,6 +1089,7 @@ export interface MailxClient {
   setMcpEnabled(enabled: boolean): Promise<McpStatus>
   /** Persists `mcp.allowTrash`, updates any running server, and returns the resulting status. */
   setMcpAllowTrash(allowTrash: boolean): Promise<McpStatus>
+  secretaryAccess?(enabled?: boolean): Promise<McpStatus>
   /** Desktop-only, session-scoped assistant endpoint. Omit enabled to read the status. */
   mcpPreviewStatus?(enabled?: boolean): Promise<McpStatus>
   getMcpPreviewConfig?(): Promise<McpClientConfig>
@@ -1428,6 +1429,7 @@ export function createDesktopClient(): MailxClient {
     getMcpStatus: () => call<McpStatus>('mcp_get_status'),
     setMcpEnabled: (enabled) => call<McpStatus>('mcp_set_enabled', { enabled }),
     setMcpAllowTrash: (allowTrash) => call<McpStatus>('mcp_set_allow_trash', { allowTrash }),
+    secretaryAccess: (enabled) => call<McpStatus>('mcp_delegate_status', enabled === undefined ? {} : { enabled }),
     mcpPreviewStatus: (enabled) => call<McpStatus>('mcp_preview_status', enabled === undefined ? {} : { enabled }),
     getMcpPreviewConfig: () => call<McpClientConfig>('mcp_preview_config'),
     getMcpClientConfig: () => call<McpClientConfig>('mcp_client_config'),

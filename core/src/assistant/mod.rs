@@ -19,6 +19,8 @@
 //! request, so a revocation also stops runs that are already going.
 mod action_items;
 mod agent;
+pub use agent::delegate::follow::MailWatch;
+pub use agent::delegate::{DelegatedAgent, ReplyReview, key_id};
 mod briefing;
 mod compact;
 mod compose;

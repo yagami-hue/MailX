@@ -341,6 +341,7 @@ fn main() {
             "updater_download",
             "updater_cancel",
             "updater_restart",
+            "mcp_delegate_status",
             "mcp_preview_status",
             "mcp_preview_config",
             "mcp_get_status",

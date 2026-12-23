@@ -128,6 +128,7 @@ export function McpPane({ client }: { client: MailxClient }) {
       </div>
     ) : (
       <>
+        {client.secretaryAccess && <SecretaryAccess grant={client.secretaryAccess} />}
         {client.mcpPreviewStatus && client.getMcpPreviewConfig && <AssistantPreview
           status={client.mcpPreviewStatus} config={client.getMcpPreviewConfig} />}
         <McpAgentSetup client={client} />
@@ -242,6 +243,43 @@ function AssistantPreview({ status, config }: {
         <AlertDialogFooter>
           <AlertDialogCancel>{t('mcpConfirmCancel')}</AlertDialogCancel>
           <AlertDialogAction onClick={() => { setConfirming(false); toggle.mutate(true) }}>{t('mcpConfirmEnable')}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </SettingsGroup>
+}
+
+function SecretaryAccess({ grant }: { grant: NonNullable<MailxClient['secretaryAccess']> }) {
+  const { t } = useTranslation('settings')
+  const [confirm, setConfirm] = useState(false)
+  const cache = useQueryClient()
+  const queryKey = ['mcp', 'secretaryAccess']
+  const current = useQuery({ queryKey, queryFn: () => grant(), retry: false, refetchOnMount: 'always', refetchInterval: 5000 })
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) => grant(enabled),
+    onMutate: () => cache.cancelQueries({ queryKey }),
+    onSuccess: (result) => cache.setQueryData(queryKey, result),
+    onError: () => cache.invalidateQueries({ queryKey }),
+  })
+  const running = current.data?.state === 'running'
+  const pending = current.isPending || toggle.isPending
+  return <SettingsGroup title={t('mcpDelegateTitle')} description={t('mcpDelegateHint')}>
+    <SettingsRow label={running ? t('mcpDelegateActive') : t('mcpDelegateIdle')}>
+      {running ? <Button variant="outline" size="sm" disabled={pending} onClick={() => toggle.mutate(false)}>{t('mcpDelegateRevoke')}</Button> :
+        <Button size="sm" disabled={pending} onClick={() => setConfirm(true)}>{t('mcpDelegatePair')}</Button>}
+    </SettingsRow>
+    {(toggle.error || current.error) && <McpFeedback tone="error">{t('mcpDelegateError')}</McpFeedback>}
+    <AlertDialog open={confirm} onOpenChange={setConfirm}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('mcpDelegateConfirm')}</AlertDialogTitle>
+          <AlertDialogDescription render={<div />} className="space-y-2">
+            <p>{t('mcpDelegateRead')}</p><p>{t('mcpDelegateSend')}</p><p>{t('mcpDelegateRestore')}</p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('mcpConfirmCancel')}</AlertDialogCancel>
+          <AlertDialogAction onClick={() => { setConfirm(false); toggle.mutate(true) }}>{t('mcpDelegateAllow')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
