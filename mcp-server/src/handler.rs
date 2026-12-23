@@ -149,12 +149,14 @@ impl ServerHandler for MailxMcp {
                     &request.name,
                 );
                 // Never abort dispatch after consuming a one-shot proposal.
+                let mut peer = self.disconnected.clone();
                 let result = if request.name == "mailx_dispatch_approved" {
                     agent.call(request).await
                 } else {
                     tokio::select! {
                         biased;
                         _ = context.ct.cancelled() => return Err(McpError::internal_error("request cancelled", None)),
+                        _ = peer.wait_for(|closed| *closed) => return Err(McpError::internal_error("peer disconnected", None)),
                         result = agent.call(request) => result,
                     }
                 };
